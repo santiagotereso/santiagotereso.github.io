@@ -210,6 +210,12 @@
     .grid:has(.card.on) .card:not(.on) .tile .scrim{opacity:.4}
   }
 
+  /* touch: the card at the middle of the screen plays; the rest step back a little */
+  @media (hover:none){
+    .grid:has(.card.on) .card:not(.on) .tile img{opacity:.55}
+    .card .tile img,.card .tile .scrim{transition:opacity .4s ease}
+  }
+
   /* ---------------- footer ---------------- */
   footer.foot{
     margin:56px 44px 0;padding-top:24px;border-top:1px solid var(--line);
@@ -553,6 +559,56 @@
   addEventListener('scroll',()=>{if(px<0||!active)return;clearTimeout(timer);timer=setTimeout(pick,120);},{passive:true});
   addEventListener('resize',leave);
   addEventListener('blur',leave);
+})();
+</script>
+<script>
+/* Touch screens have no hover: as you scroll, the card nearest the middle of the
+   screen turns on by itself (loop + role), one at a time. A tap still opens it.
+   Only that loop and the next one are fetched. */
+(()=>{
+  if(matchMedia('(hover: hover)').matches)return;
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const grid=document.querySelector('.grid');
+  const cards=[...grid.querySelectorAll('.card')];
+  const vid=c=>c&&c.querySelector('video.loop');
+  cards.forEach(c=>{const v=vid(c);if(v)v.addEventListener('playing',()=>v.classList.add('ready'));});
+  const warm=c=>{const v=vid(c);if(v&&v.preload!=='auto'){v.preload='auto';v.load();}};
+  let active=null,raf=0;
+  const set=card=>{
+    if(card===active)return;
+    if(active){active.classList.remove('on');const v=vid(active);if(v){v.pause();v.classList.remove('ready');}}
+    active=card;
+    if(!card)return;
+    card.classList.add('on');
+    const v=vid(card);
+    if(v&&!still){warm(card);v.currentTime=0;v.play().catch(()=>{});}
+    warm(cards[cards.indexOf(card)+1]);
+  };
+  const pick=()=>{
+    raf=0;
+    const vh=innerHeight,vw=innerWidth,cy=vh/2,cx=vw/2;
+    let best=null,bd=Infinity;
+    for(const c of cards){
+      const r=c.getBoundingClientRect();
+      const seen=Math.min(r.bottom,vh)-Math.max(r.top,0);
+      if(seen<r.height*.6)continue;          /* mostly on screen */
+      const d=Math.hypot((r.top+r.bottom)/2-cy,(r.left+r.right)/2-cx);
+      if(d<bd){bd=d;best=c;}
+    }
+    /* at the very bottom the last cards can't reach the middle: take the lowest one in view */
+    if(scrollY+vh>=document.documentElement.scrollHeight-4){
+      for(const c of cards){const r=c.getBoundingClientRect();if(r.top>=0&&r.bottom<=vh+1)best=c;}
+    }
+    set(best);
+  };
+  const ask=()=>{if(!raf)raf=requestAnimationFrame(pick);};
+  addEventListener('scroll',ask,{passive:true});
+  addEventListener('resize',ask);
+  document.addEventListener('visibilitychange',()=>{
+    const v=vid(active);if(!v)return;
+    if(document.hidden)v.pause();else if(!still)v.play().catch(()=>{});
+  });
+  ask();
 })();
 </script>
 
